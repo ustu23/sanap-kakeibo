@@ -1,1455 +1,960 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>SnapKakeibo - 写真だけで家計簿</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <!-- Google Fonts: Inter & Noto Sans JP -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Inter', 'Noto Sans JP', sans-serif;
-            background-color: #f8fafc;
-            color: #1e293b;
-            -webkit-tap-highlight-color: transparent;
-        }
-        /* スクロールバーのカスタマイズ */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: transparent;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 3px;
-        }
-        /* ガラスモーフィズム風のボトムバー */
-        .bottom-bar {
-            background: rgba(255, 255, 255, 0.88);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-        }
-        /* モーダルアニメーション */
-        @keyframes fadeIn {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
-        @keyframes slideUp {
-            from { transform: translateY(24px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
-        }
-        .animate-fade-in {
-            animation: fadeIn 0.2s ease-out forwards;
-        }
-        .animate-slide-up {
-            animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        /* カレンダーセルのタップ領域とホバー感 */
-        .cal-cell {
-            min-height: 62px;
-            transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
-        }
-        .cal-cell:active {
-            transform: scale(0.95);
-        }
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
-        .no-scrollbar {
-            -ms-overflow-style: none;
-            scrollbar-width: none;
-        }
-    </style>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        teal: {
-                            50: '#f0fdfa',
-                            100: '#ccfbf1',
-                            500: '#14b8a6',
-                            600: '#0d9488',
-                            700: '#0f766e',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SnapKakeibo — 写真だけで家計簿</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+    .cal-cell { min-height: 64px; }
+    .safe-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5.5rem); }
+    .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem); }
+  </style>
 </head>
-<body class="min-h-screen flex flex-col pb-28">
+<body class="bg-slate-50 text-slate-900 min-h-screen safe-pb">
 
-    <!-- ヘッダー -->
-    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30">
-        <div class="max-w-lg mx-auto px-4 h-16 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                </div>
-                <div>
-                    <h1 class="text-base font-bold tracking-tight text-slate-900 leading-none">SnapKakeibo</h1>
-                    <p class="text-[11px] text-slate-500 mt-0.5">写真だけでかんたん家計簿</p>
-                </div>
-            </div>
-            <!-- サンプルデータ操作・設定ボタン -->
-            <button id="menuBtn" onclick="openSettingsModal()" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-full transition-colors" title="データ管理・設定">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                </svg>
-            </button>
-        </div>
-    </header>
-
-    <!-- メインコンテンツ -->
-    <main class="flex-1 max-w-lg w-full mx-auto px-4 pt-5 space-y-5">
-
-        <!-- サンプルデータ通知バナー（サンプルデータが存在する場合に表示） -->
-        <div id="sampleBanner" class="hidden bg-teal-50 border border-teal-200/80 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 text-xs text-teal-800">
-                <span class="flex-shrink-0 w-2 h-2 rounded-full bg-teal-500"></span>
-                <span>現在サンプルデータを表示中です</span>
-            </div>
-            <button onclick="clearAllDataPrompt()" class="text-xs font-semibold text-teal-700 hover:text-teal-900 bg-white px-2.5 py-1 rounded-lg border border-teal-200 shadow-sm whitespace-nowrap transition-colors">
-                全削除
-            </button>
-        </div>
-
-        <!-- 表示モード切り替えタブ（日毎 → 週ごと → 月ごと → 年毎） -->
-        <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-4 gap-1">
-            <button id="tabDaily" onclick="switchView('daily')" class="py-2 text-xs font-bold rounded-xl transition-all duration-200 bg-white text-slate-900 shadow-sm">
-                日毎
-            </button>
-            <button id="tabWeekly" onclick="switchView('weekly')" class="py-2 text-xs font-semibold rounded-xl transition-all duration-200 text-slate-600 hover:text-slate-900">
-                週ごと
-            </button>
-            <button id="tabMonthly" onclick="switchView('monthly')" class="py-2 text-xs font-semibold rounded-xl transition-all duration-200 text-slate-600 hover:text-slate-900">
-                月ごと
-            </button>
-            <button id="tabYearly" onclick="switchView('yearly')" class="py-2 text-xs font-semibold rounded-xl transition-all duration-200 text-slate-600 hover:text-slate-900">
-                年毎
-            </button>
-        </div>
-
-        <!-- 期間ナビゲーション & 合計サマリーバー -->
-        <section class="bg-white rounded-3xl shadow-sm border border-slate-200/60 overflow-hidden">
-            <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between">
-                <button onclick="navigatePeriod(-1)" class="p-1.5 rounded-full hover:bg-slate-200/70 text-slate-600 transition-colors" aria-label="前の期間">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                    </svg>
-                </button>
-                <div class="text-center">
-                    <div id="periodTitle" class="text-sm font-bold text-slate-800">2027年1月</div>
-                    <div id="periodSubtitle" class="text-[11px] font-medium text-slate-500 mt-0.5">合計 ¥0</div>
-                </div>
-                <button onclick="navigatePeriod(1)" class="p-1.5 rounded-full hover:bg-slate-200/70 text-slate-600 transition-colors" aria-label="次の期間">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                </button>
-            </div>
-
-            <!-- ① 日毎（カレンダー）ビュー -->
-            <div id="viewDailyPanel" class="p-3.5">
-                <!-- 曜日ヘッダー -->
-                <div class="grid grid-cols-7 text-center mb-1.5">
-                    <span class="text-[11px] font-bold text-rose-500 py-1">日</span>
-                    <span class="text-[11px] font-semibold text-slate-500 py-1">月</span>
-                    <span class="text-[11px] font-semibold text-slate-500 py-1">火</span>
-                    <span class="text-[11px] font-semibold text-slate-500 py-1">水</span>
-                    <span class="text-[11px] font-semibold text-slate-500 py-1">木</span>
-                    <span class="text-[11px] font-semibold text-slate-500 py-1">金</span>
-                    <span class="text-[11px] font-bold text-blue-500 py-1">土</span>
-                </div>
-                <!-- カレンダーグリッド（JS生成） -->
-                <div id="calendarGrid" class="grid grid-cols-7 gap-1"></div>
-                <!-- カレンダー凡例 -->
-                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400 px-1">
-                    <div class="flex items-center gap-2">
-                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-teal-500"></span>記録あり</span>
-                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span>支出多め</span>
-                    </div>
-                    <button onclick="jumpToToday()" class="text-teal-600 font-semibold hover:text-teal-700">今日へ移動</button>
-                </div>
-            </div>
-
-            <!-- ② 週ごとビュー -->
-            <div id="viewWeeklyPanel" class="hidden p-4 space-y-4">
-                <div class="text-center">
-                    <p class="text-xs font-medium text-slate-500">この週の合計支出</p>
-                    <p class="text-3xl font-bold text-slate-900 mt-1 tracking-tight">
-                        <span class="text-lg font-medium text-slate-500 mr-0.5">¥</span><span id="weeklyTotal">0</span>
-                    </p>
-                </div>
-                <!-- 7日間の支出バー -->
-                <div id="weeklyDayBars" class="space-y-2 pt-1"></div>
-                <!-- 補助円グラフ -->
-                <div class="pt-3 border-t border-slate-100">
-                    <p class="text-xs font-bold text-slate-600 mb-2">カテゴリ内訳</p>
-                    <div id="weeklyChartWrap" class="flex items-center gap-4">
-                        <div class="w-28 h-28 flex-shrink-0 relative">
-                            <canvas id="weeklyChart"></canvas>
-                        </div>
-                        <div id="weeklyCategoryList" class="flex-1 space-y-1.5 min-w-0"></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ③ 月ごとビュー -->
-            <div id="viewMonthlyPanel" class="hidden p-5 space-y-4">
-                <div class="text-center">
-                    <p class="text-xs font-medium text-slate-500">月間合計支出</p>
-                    <p class="text-3xl font-bold text-slate-900 mt-1 tracking-tight">
-                        <span class="text-lg font-medium text-slate-500 mr-0.5">¥</span><span id="monthlyTotal">0</span>
-                    </p>
-                </div>
-                <!-- サマリー指標（日平均・トップ店舗・トップカテゴリ） -->
-                <div class="grid grid-cols-3 gap-2">
-                    <div class="bg-slate-50 rounded-2xl p-2.5 text-center border border-slate-100">
-                        <p class="text-[10px] font-medium text-slate-500">1日平均</p>
-                        <p id="monthlyDailyAvg" class="text-xs font-bold text-slate-900 mt-1 truncate">¥0</p>
-                    </div>
-                    <div class="bg-slate-50 rounded-2xl p-2.5 text-center border border-slate-100">
-                        <p class="text-[10px] font-medium text-slate-500">最多カテゴリ</p>
-                        <p id="monthlyTopCategory" class="text-xs font-bold text-slate-900 mt-1 truncate">-</p>
-                    </div>
-                    <div class="bg-slate-50 rounded-2xl p-2.5 text-center border border-slate-100">
-                        <p class="text-[10px] font-medium text-slate-500">最多店舗</p>
-                        <p id="monthlyTopStore" class="text-xs font-bold text-slate-900 mt-1 truncate">-</p>
-                    </div>
-                </div>
-                <!-- 補助円グラフ -->
-                <div id="monthlyChartWrap" class="pt-2">
-                    <div class="relative h-48 w-full flex items-center justify-center">
-                        <canvas id="monthlyChart"></canvas>
-                        <div id="emptyMonthlyChart" class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-400">
-                            <p class="text-xs font-medium">この月の記録がありません</p>
-                        </div>
-                    </div>
-                    <div id="monthlyCategoryBreakdown" class="mt-4 space-y-2"></div>
-                </div>
-            </div>
-
-            <!-- ④ 年毎ビュー -->
-            <div id="viewYearlyPanel" class="hidden p-5 space-y-4">
-                <div class="text-center">
-                    <p class="text-xs font-medium text-slate-500">年間合計支出</p>
-                    <p class="text-3xl font-bold text-slate-900 mt-1 tracking-tight">
-                        <span class="text-lg font-medium text-slate-500 mr-0.5">¥</span><span id="yearlyTotal">0</span>
-                    </p>
-                </div>
-                <!-- 1〜12月 棒グラフ -->
-                <div class="relative h-52 w-full">
-                    <canvas id="yearlyChart"></canvas>
-                </div>
-                <!-- カテゴリ別内訳 -->
-                <div class="pt-3 border-t border-slate-100">
-                    <p class="text-xs font-bold text-slate-600 mb-2.5">年間のカテゴリ別内訳</p>
-                    <div id="yearlyCategoryBreakdown" class="space-y-2"></div>
-                </div>
-            </div>
-        </section>
-
-        <!-- レシート一覧 / 選択日の詳細パネル -->
-        <section id="receiptSection" class="space-y-3">
-            <div class="flex items-center justify-between px-1">
-                <div class="flex items-center gap-2">
-                    <h2 id="listTitle" class="text-sm font-bold text-slate-800">選択した日のレシート</h2>
-                    <span id="receiptCount" class="text-xs font-medium text-slate-500 bg-slate-200/70 px-2 py-0.5 rounded-full">0件</span>
-                </div>
-                <span id="selectedDayTotalBadge" class="text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full hidden">¥0</span>
-            </div>
-
-            <div id="receiptList" class="space-y-2.5">
-                <!-- JSで動的生成 -->
-            </div>
-        </section>
-    </main>
-
-    <!-- 画面下部固定：撮影・アップロードボタン -->
-    <div class="fixed bottom-0 left-0 right-0 z-40 bottom-bar border-t border-slate-200/80 px-4 py-3.5 safe-area-bottom">
-        <div class="max-w-lg mx-auto">
-            <!-- 隠されたファイル入力（カメラ起動 / 写真選択両対応） -->
-            <input type="file" id="receiptInput" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
-            <button onclick="document.getElementById('receiptInput').click()" class="w-full bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg shadow-teal-600/25 flex items-center justify-center gap-2.5 transition-all">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                <span class="text-base">レシートを撮影・選択</span>
-            </button>
-        </div>
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-lg mx-auto px-4 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">¥</span>
+        <h1 class="font-bold text-base tracking-tight">SnapKakeibo</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="reviewBadgeBtn" onclick="openReviewModal()" class="hidden px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-1">
+          要確認 <span id="reviewBadgeCount" class="bg-amber-600 text-white rounded-full px-1.5 py-0.5 text-[10px]">0</span>
+        </button>
+        <button onclick="openSettingsModal()" class="p-2 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="設定">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
     </div>
 
-    <!-- AI解析中ローディングオーバーレイ -->
-    <div id="loadingOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-        <div class="bg-white rounded-3xl p-6 max-w-xs w-full text-center shadow-2xl space-y-4">
-            <div class="relative w-16 h-16 mx-auto">
-                <div class="w-16 h-16 rounded-full border-4 border-teal-100 border-t-teal-600 animate-spin"></div>
-                <div class="absolute inset-0 flex items-center justify-center text-teal-600">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                </div>
-            </div>
-            <div>
-                <h3 class="text-base font-bold text-slate-900">レシートを読み取り中...</h3>
-                <p class="text-xs text-slate-500 mt-1">Gemini AIが店舗名・金額・カテゴリを自動解析しています</p>
-            </div>
+    <!-- Navigation Tabs -->
+    <div class="max-w-lg mx-auto px-4 pb-2">
+      <div class="grid grid-cols-4 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+        <button data-tab="day" onclick="switchTab('day')" class="tab-btn py-1.5 rounded-lg transition">日毎</button>
+        <button data-tab="week" onclick="switchTab('week')" class="tab-btn py-1.5 rounded-lg transition">週ごと</button>
+        <button data-tab="month" onclick="switchTab('month')" class="tab-btn py-1.5 rounded-lg transition">月ごと</button>
+        <button data-tab="year" onclick="switchTab('year')" class="tab-btn py-1.5 rounded-lg transition">年毎</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-4 pt-3 space-y-4">
+    <!-- Sample Data Banner -->
+    <div id="sampleBanner" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-indigo-800">
+      <span>サンプルデータを表示中です。</span>
+      <button onclick="clearSampleData()" class="font-bold underline whitespace-nowrap">消して始める</button>
+    </div>
+
+    <!-- Status / Error Toast -->
+    <div id="statusBanner" class="hidden rounded-xl px-3.5 py-3 text-xs border flex items-start justify-between gap-2">
+      <div id="statusBannerText" class="leading-relaxed"></div>
+      <button onclick="hideStatus()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+    </div>
+
+    <!-- DAY VIEW (Calendar Main) -->
+    <section id="view-day" class="space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3">
+        <div class="flex items-center justify-between mb-3">
+          <button onclick="shiftMonth(-1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600 font-bold">‹</button>
+          <div class="text-center">
+            <div id="calMonthLabel" class="font-bold text-base"></div>
+            <div class="text-xs text-slate-500">合計 <span id="calMonthTotal" class="font-semibold text-slate-800">¥0</span></div>
+          </div>
+          <button onclick="shiftMonth(1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600 font-bold">›</button>
         </div>
-    </div>
-
-    <!-- 確認・編集モーダル（AI抽出直後 & 既存レシート詳細） -->
-    <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
-        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col shadow-2xl animate-slide-up overflow-hidden">
-            <!-- モーダルヘッダー -->
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
-                <h3 id="modalTitle" class="text-base font-bold text-slate-900">レシートの確認</h3>
-                <button onclick="closeReceiptModal()" class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-
-            <!-- モーダル本体（スクロール可能） -->
-            <div class="p-5 overflow-y-auto space-y-4 flex-1">
-                <!-- 画像プレビュー（ある場合） -->
-                <div id="modalImageContainer" class="hidden bg-slate-100 rounded-2xl overflow-hidden border border-slate-200 max-h-52 flex items-center justify-center">
-                    <img id="modalImagePreview" src="" alt="レシート画像" class="max-h-52 w-auto object-contain">
-                </div>
-
-                <!-- 編集フォーム -->
-                <div class="grid grid-cols-2 gap-3">
-                    <div class="col-span-2">
-                        <label class="block text-xs font-semibold text-slate-500 mb-1">店舗名</label>
-                        <input type="text" id="editStore" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-500 mb-1">日付</label>
-                        <input type="date" id="editDate" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-500 mb-1">合計金額 (円)</label>
-                        <input type="number" id="editAmount" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500">
-                    </div>
-                    <div class="col-span-2">
-                        <label class="block text-xs font-semibold text-slate-500 mb-1">カテゴリ</label>
-                        <select id="editCategory" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500">
-                            <!-- JSでオプション生成 -->
-                        </select>
-                    </div>
-                </div>
-
-                <!-- 購入品目リスト -->
-                <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <label class="text-xs font-semibold text-slate-500">購入品目</label>
-                        <button type="button" onclick="addItemRow()" class="text-xs font-semibold text-teal-600 hover:text-teal-700">+ 品目を追加</button>
-                    </div>
-                    <div id="editItemsList" class="space-y-2">
-                        <!-- JSで動的生成 -->
-                    </div>
-                </div>
-            </div>
-
-            <!-- モーダルフッター -->
-            <div class="px-5 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center gap-3 flex-shrink-0">
-                <button id="deleteReceiptBtn" onclick="deleteCurrentReceipt()" class="hidden px-4 py-3 text-sm font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
-                    削除
-                </button>
-                <button onclick="saveReceipt()" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-4 rounded-xl shadow-sm transition-colors">
-                    保存する
-                </button>
-            </div>
+        <div class="grid grid-cols-7 text-center text-[11px] font-semibold text-slate-400 mb-1">
+          <div class="text-rose-500">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="text-blue-500">土</div>
         </div>
-    </div>
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1"></div>
+      </div>
 
-    <!-- 設定・データ管理モーダル -->
-    <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-5 animate-slide-up">
-            <div class="flex items-center justify-between">
-                <h3 class="text-base font-bold text-slate-900">データ管理</h3>
-                <button onclick="closeSettingsModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-full">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-            <div class="space-y-3">
-                <button onclick="loadSampleData(true)" class="w-full py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold rounded-xl transition-colors text-left flex items-center justify-between">
-                    <span>サンプルデータを再読み込み</span>
-                    <span class="text-xs text-slate-500">リセット</span>
-                </button>
-                <button onclick="clearAllDataPrompt()" class="w-full py-3 px-4 bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-semibold rounded-xl transition-colors text-left flex items-center justify-between">
-                    <span>すべての記録を削除</span>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                </button>
-            </div>
-            <p class="text-[11px] text-slate-400 text-center">
-                データはお使いのブラウザ（localStorage）にのみ保存されます。
-            </p>
+      <!-- Selected Day Detail -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 id="selectedDateLabel" class="font-bold text-sm"></h2>
+            <p class="text-xs text-slate-500">この日の合計：<span id="selectedDateTotal" class="font-bold text-slate-900">¥0</span></p>
+          </div>
+          <button onclick="openAddManualModal()" class="text-xs font-semibold text-indigo-600 hover:underline">＋手入力</button>
         </div>
-    </div>
+        <div id="selectedDayList" class="space-y-2.5"></div>
+      </div>
+    </section>
 
-    <!-- カスタム確認ダイアログ（alert/confirm代替） -->
-    <div id="confirmDialog" class="hidden fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-        <div class="bg-white rounded-3xl max-w-xs w-full p-6 shadow-2xl space-y-4 animate-slide-up">
-            <h3 id="confirmTitle" class="text-base font-bold text-slate-900">確認</h3>
-            <p id="confirmMessage" class="text-sm text-slate-600"></p>
-            <div class="flex gap-2.5 pt-2">
-                <button onclick="closeConfirmDialog()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm rounded-xl transition-colors">キャンセル</button>
-                <button id="confirmOkBtn" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm rounded-xl transition-colors">実行する</button>
-            </div>
+    <!-- WEEK VIEW -->
+    <section id="view-week" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <button onclick="shiftWeek(-1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 font-bold text-slate-600">‹</button>
+          <div class="text-center">
+            <div id="weekLabel" class="font-bold text-sm"></div>
+            <div class="text-xs text-slate-500">週間合計 <span id="weekTotal" class="font-bold text-slate-900">¥0</span></div>
+          </div>
+          <button onclick="shiftWeek(1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 font-bold text-slate-600">›</button>
         </div>
+        <div id="weekBars" class="grid grid-cols-7 gap-1.5 items-end h-32 pt-4"></div>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <h3 class="font-bold text-sm mb-3">週間カテゴリ内訳</h3>
+        <div class="max-w-[210px] mx-auto mb-3"><canvas id="weekChart"></canvas></div>
+        <div id="weekCategoryList" class="space-y-1.5 text-xs"></div>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <h3 class="font-bold text-sm mb-2">この週のレシート</h3>
+        <div id="weekReceiptList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- MONTH VIEW -->
+    <section id="view-month" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <button onclick="shiftMonth(-1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 font-bold text-slate-600">‹</button>
+          <div id="monthViewLabel" class="font-bold text-base"></div>
+          <button onclick="shiftMonth(1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 font-bold text-slate-600">›</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="bg-slate-50 rounded-xl p-3">
+            <div class="text-slate-500">月間合計</div>
+            <div id="monthStatTotal" class="font-bold text-lg mt-0.5">¥0</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3">
+            <div class="text-slate-500">1日平均</div>
+            <div id="monthStatAvg" class="font-bold text-lg mt-0.5">¥0</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3">
+            <div class="text-slate-500">最多カテゴリ</div>
+            <div id="monthStatTopCat" class="font-bold text-sm mt-1 truncate">-</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3">
+            <div class="text-slate-500">最多店舗</div>
+            <div id="monthStatTopShop" class="font-bold text-sm mt-1 truncate">-</div>
+          </div>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <h3 class="font-bold text-sm mb-3">カテゴリ別内訳</h3>
+        <div class="max-w-[220px] mx-auto mb-3"><canvas id="monthChart"></canvas></div>
+        <div id="monthCategoryList" class="space-y-1.5 text-xs"></div>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <h3 class="font-bold text-sm mb-2">この月のレシート</h3>
+        <div id="monthReceiptList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- YEAR VIEW -->
+    <section id="view-year" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <button onclick="shiftYear(-1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 font-bold text-slate-600">‹</button>
+          <div class="text-center">
+            <div id="yearViewLabel" class="font-bold text-base"></div>
+            <div class="text-xs text-slate-500">年間合計 <span id="yearTotal" class="font-bold text-slate-900">¥0</span></div>
+          </div>
+          <button onclick="shiftYear(1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 font-bold text-slate-600">›</button>
+        </div>
+        <div class="h-52"><canvas id="yearChart"></canvas></div>
+        <p class="text-[11px] text-slate-400 text-center mt-2">棒をタップするとその月の「月ごと」タブを開きます</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <h3 class="font-bold text-sm mb-3">年間カテゴリ別内訳</h3>
+        <div id="yearCategoryList" class="space-y-1.5 text-xs"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Fixed Bottom Camera Action -->
+  <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-4 pt-2.5 safe-bottom">
+    <div class="max-w-lg mx-auto flex gap-2">
+      <label class="flex-1 cursor-pointer bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-2 shadow-sm transition" id="captureBtnLabel">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span id="captureBtnText">レシートを撮影・選択</span>
+        <input id="receiptInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageSelected(event)" />
+      </label>
+      <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs px-3.5 rounded-xl flex items-center justify-center whitespace-nowrap">
+        写真から
+        <input id="galleryInput" type="file" accept="image/*" class="hidden" onchange="handleImageSelected(event)" />
+      </label>
     </div>
+  </div>
 
-    <!-- トースト通知 -->
-    <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[70] bg-slate-900/90 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap animate-fade-in">
-        通知メッセージ
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl p-6 max-w-xs w-full text-center shadow-xl">
+      <div class="w-10 h-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-3"></div>
+      <div class="font-bold text-sm">レシートを解析中...</div>
+      <div class="text-xs text-slate-500 mt-1">複数枚ある場合は自動で日付別に分けます</div>
     </div>
+  </div>
 
-    <script>
-        // ==========================================
-        // 定数・設定
-        // ==========================================
-        const STORAGE_KEY = 'snapkakeibo_receipts_v1';
-        const CATEGORIES = [
-            { id: '食費', color: '#0d9488', bg: '#f0fdfa', text: '#0f766e', icon: '🛒' },
-            { id: 'カフェ・外食', color: '#f59e0b', bg: '#fffbeb', text: '#b45309', icon: '☕' },
-            { id: '日用品', color: '#3b82f6', bg: '#eff6ff', text: '#1d4ed8', icon: '🧴' },
-            { id: '交通費', color: '#6366f1', bg: '#eef2ff', text: '#4338ca', icon: '🚃' },
-            { id: '娯楽・趣味', color: '#ec4899', bg: '#fdf2f8', text: '#be185d', icon: '🎬' },
-            { id: '美容・衣服', color: '#8b5cf6', bg: '#f5f3ff', text: '#6d28d9', icon: '👕' },
-            { id: 'その他', color: '#64748b', bg: '#f8fafc', text: '#475569', icon: '📦' }
-        ];
+  <!-- Review Tray Modal -->
+  <div id="reviewModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col">
+      <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-sm">読み取り結果の確認・要確認トレイ</h3>
+          <p class="text-[11px] text-slate-500">日付や金額を確認してからカレンダーへ反映します</p>
+        </div>
+        <button onclick="closeModal('reviewModal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <div id="reviewList" class="p-4 overflow-y-auto space-y-3 flex-1"></div>
+      <div class="p-4 border-t border-slate-200 flex gap-2">
+        <button onclick="clearPendingReviews()" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">すべて破棄</button>
+        <button onclick="commitAllReviews()" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">確認済みをカレンダーへ登録</button>
+      </div>
+    </div>
+  </div>
 
-        const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+  <!-- Detail / Edit Modal -->
+  <div id="editModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[88vh] overflow-y-auto p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="editModalTitle" class="font-bold text-sm">レシート詳細・編集</h3>
+        <button onclick="closeModal('editModal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <input type="hidden" id="editId" />
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <label class="block">
+          <span class="text-slate-500">日付</span>
+          <input id="editDate" type="date" class="mt-1 w-full border border-slate-300 rounded-lg px-2.5 py-2" />
+        </label>
+        <label class="block">
+          <span class="text-slate-500">カテゴリ</span>
+          <select id="editCategory" class="mt-1 w-full border border-slate-300 rounded-lg px-2.5 py-2"></select>
+        </label>
+      </div>
+      <label class="block text-xs">
+        <span class="text-slate-500">店舗名</span>
+        <input id="editMerchant" type="text" class="mt-1 w-full border border-slate-300 rounded-lg px-2.5 py-2" placeholder="例：スーパー〇〇" />
+      </label>
+      <label class="block text-xs">
+        <span class="text-slate-500">合計金額（円）</span>
+        <input id="editAmount" type="number" class="mt-1 w-full border border-slate-300 rounded-lg px-2.5 py-2" placeholder="0" />
+      </label>
+      <label class="block text-xs">
+        <span class="text-slate-500">メモ・品目（1行1品目）</span>
+        <textarea id="editItems" rows="4" class="mt-1 w-full border border-slate-300 rounded-lg px-2.5 py-2" placeholder="鶏むね肉 580&#10;納豆 198"></textarea>
+      </label>
+      <div class="flex gap-2 pt-2">
+        <button id="deleteReceiptBtn" onclick="deleteEditingReceipt()" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold">削除</button>
+        <button onclick="saveEditingReceipt()" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">保存する</button>
+      </div>
+    </div>
+  </div>
 
-        // ==========================================
-        // アプリケーション状態
-        // ==========================================
-        let receipts = [];
-        let currentView = 'daily'; // 'daily' | 'weekly' | 'monthly' | 'yearly'
-        let selectedDate = '';     // 'YYYY-MM-DD'
-        let selectedMonth = '';    // 'YYYY-MM'
-        let selectedYear = '';     // 'YYYY'
-        let weeklyChartInstance = null;
-        let monthlyChartInstance = null;
-        let yearlyChartInstance = null;
-        let editingReceiptId = null; // nullの場合は新規作成
-        let pendingImageBase64 = null; // 新規撮影時の画像データ
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-4 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-sm">設定</h3>
+        <button onclick="closeModal('settingsModal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <div class="text-xs space-y-1.5">
+        <div class="font-semibold text-slate-700">接続先 Worker URL</div>
+        <input id="workerUrlInput" type="url" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-[11px]" />
+        <p class="text-[11px] text-slate-500">APIキーはCloudflare Workers側のSecretに保存されているため、ここでは入力不要です。</p>
+      </div>
+      <div class="space-y-2">
+        <button onclick="saveSettings()" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">Worker URLを保存</button>
+        <button onclick="exportDataJson()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">JSONバックアップを書き出し</button>
+        <button onclick="clearAllData()" class="w-full py-2.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold">すべてのデータを消去</button>
+      </div>
+    </div>
+  </div>
 
-        // ==========================================
-        // 初期化
-        // ==========================================
-        document.addEventListener('DOMContentLoaded', () => {
-            const today = new Date();
-            selectedDate = formatDate(today);
-            selectedMonth = selectedDate.slice(0, 7);
-            selectedYear = selectedDate.slice(0, 4);
+  <script>
+    const DEFAULT_WORKER_URL = "https://snap-kakeibo-api.wp-waka-waka01.workers.dev/api/receipts/parse";
+    const STORAGE_KEY = "snap_kakeibo_records_v2";
+    const PENDING_KEY = "snap_kakeibo_pending_v2";
+    const WORKER_KEY = "snap_kakeibo_worker_url_v2";
+    const SAMPLE_FLAG_KEY = "snap_kakeibo_is_sample_v2";
 
-            // カテゴリセレクトボックスの生成
-            const select = document.getElementById('editCategory');
-            select.innerHTML = CATEGORIES.map(c => `<option value="${c.id}">${c.icon} ${c.id}</option>`).join('');
+    const CATEGORIES = ["食費", "日用品", "外食・カフェ", "交通費", "趣味・娯楽", "医療・健康", "その他"];
+    const CAT_COLORS = {
+      "食費": "#10b981",
+      "日用品": "#3b82f6",
+      "外食・カフェ": "#f59e0b",
+      "交通費": "#6366f1",
+      "趣味・娯楽": "#ec4899",
+      "医療・健康": "#14b8a6",
+      "その他": "#64748b"
+    };
 
-            // localStorageから読み込み（初回はサンプルデータ投入）
-            const saved = localStorage.getItem(STORAGE_KEY);
-            if (saved) {
-                try {
-                    receipts = JSON.parse(saved);
-                } catch (e) {
-                    console.error('データ読み込みエラー:', e);
-                    loadSampleData(false);
-                }
-            } else {
-                loadSampleData(false);
+    let records = [];
+    let pendingReviews = [];
+    let currentTab = "day";
+    let isBusy = false;
+
+    const now = new Date();
+    let viewYear = now.getFullYear();
+    let viewMonth = now.getMonth(); // 0-indexed
+    let selectedDate = toDateStr(now);
+    let weekAnchorDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    let weekChartInst = null;
+    let monthChartInst = null;
+    let yearChartInst = null;
+
+    function toDateStr(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function fmtYen(n) {
+      return "¥" + Math.round(Number(n) || 0).toLocaleString("ja-JP");
+    }
+
+    function getWorkerUrl() {
+      return localStorage.getItem(WORKER_KEY) || DEFAULT_WORKER_URL;
+    }
+
+    function buildSampleData() {
+      const y = now.getFullYear();
+      const m = now.getMonth();
+      const mk = (monthOffset, day, merchant, total, category, items) => {
+        const dt = new Date(y, m + monthOffset, day);
+        return {
+          id: "sample_" + monthOffset + "_" + day + "_" + Math.random().toString(36).slice(2, 6),
+          date: toDateStr(dt),
+          merchant,
+          total_amount: total,
+          category,
+          items
+        };
+      };
+      return [
+        mk(0, Math.min(now.getDate(), 1), "スーパーライフ", 1680, "食費", [{ name: "鶏むね肉", amount: 680 }, { name: "卵10個", amount: 280 }, { name: "納豆・豆腐", amount: 720 }]),
+        mk(0, Math.max(1, now.getDate() - 1), "スターバックス", 620, "外食・カフェ", [{ name: "ドリップコーヒー", amount: 420 }, { name: "スコーン", amount: 200 }]),
+        mk(0, now.getDate(), "マツモトキヨシ", 1120, "日用品", [{ name: "洗剤", amount: 480 }, { name: "ティッシュ", amount: 640 }]),
+        mk(-1, 5, "業務スーパー", 2340, "食費", [{ name: "冷凍ブロッコリー", amount: 340 }, { name: "まとめ買い食材", amount: 2000 }]),
+        mk(-1, 14, "JR西日本", 840, "交通費", [{ name: "移動運賃", amount: 840 }]),
+        mk(-2, 10, "ユニクロ", 3990, "その他", [{ name: "エアリズムT", amount: 3990 }])
+      ];
+    }
+
+    function init() {
+      const catSel = document.getElementById("editCategory");
+      catSel.innerHTML = CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join("");
+
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try { records = JSON.parse(saved) || []; } catch { records = []; }
+      } else {
+        records = buildSampleData();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+        localStorage.setItem(SAMPLE_FLAG_KEY, "1");
+      }
+
+      const savedPending = localStorage.getItem(PENDING_KEY);
+      if (savedPending) {
+        try { pendingReviews = JSON.parse(savedPending) || []; } catch { pendingReviews = []; }
+      }
+
+      updateSampleBanner();
+      updateReviewBadge();
+      switchTab("day");
+    }
+
+    function saveRecords() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function savePending() {
+      localStorage.setItem(PENDING_KEY, JSON.stringify(pendingReviews));
+      updateReviewBadge();
+    }
+
+    function updateSampleBanner() {
+      const el = document.getElementById("sampleBanner");
+      el.classList.toggle("hidden", localStorage.getItem(SAMPLE_FLAG_KEY) !== "1");
+    }
+
+    function updateReviewBadge() {
+      const btn = document.getElementById("reviewBadgeBtn");
+      const cnt = document.getElementById("reviewBadgeCount");
+      cnt.textContent = String(pendingReviews.length);
+      btn.classList.toggle("hidden", pendingReviews.length === 0);
+    }
+
+    function clearSampleData() {
+      records = records.filter(r => !String(r.id).startsWith("sample_"));
+      localStorage.removeItem(SAMPLE_FLAG_KEY);
+      saveRecords();
+      updateSampleBanner();
+      renderAll();
+      showStatus("サンプルデータを消去しました。レシートを撮影して記録を始められます。", "info");
+    }
+
+    function showStatus(msg, type = "info") {
+      const b = document.getElementById("statusBanner");
+      const t = document.getElementById("statusBannerText");
+      t.innerHTML = msg;
+      b.className = "rounded-xl px-3.5 py-3 text-xs border flex items-start justify-between gap-2 " + (
+        type === "error"
+          ? "bg-rose-50 border-rose-200 text-rose-800"
+          : type === "warn"
+            ? "bg-amber-50 border-amber-200 text-amber-800"
+            : "bg-emerald-50 border-emerald-200 text-emerald-800"
+      );
+      b.classList.remove("hidden");
+    }
+
+    function hideStatus() {
+      document.getElementById("statusBanner").classList.add("hidden");
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = "tab-btn py-1.5 rounded-lg transition " + (
+          active ? "bg-white text-indigo-600 shadow-sm" : "text-slate-600"
+        );
+      });
+      ["day", "week", "month", "year"].forEach(t => {
+        document.getElementById("view-" + t).classList.toggle("hidden", t !== tab);
+      });
+      renderAll();
+    }
+
+    function renderAll() {
+      if (currentTab === "day") renderDayView();
+      if (currentTab === "week") renderWeekView();
+      if (currentTab === "month") renderMonthView();
+      if (currentTab === "year") renderYearView();
+    }
+
+    function shiftMonth(delta) {
+      const d = new Date(viewYear, viewMonth + delta, 1);
+      viewYear = d.getFullYear();
+      viewMonth = d.getMonth();
+      renderAll();
+    }
+
+    function shiftWeek(delta) {
+      weekAnchorDate = new Date(weekAnchorDate.getFullYear(), weekAnchorDate.getMonth(), weekAnchorDate.getDate() + delta * 7);
+      renderWeekView();
+    }
+
+    function shiftYear(delta) {
+      viewYear += delta;
+      renderYearView();
+    }
+
+    function renderDayView() {
+      document.getElementById("calMonthLabel").textContent = `${viewYear}年 ${viewMonth + 1}月`;
+      const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}`;
+      const monthRecords = records.filter(r => (r.date || "").startsWith(monthPrefix));
+      const monthSum = monthRecords.reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
+      document.getElementById("calMonthTotal").textContent = fmtYen(monthSum);
+
+      const byDate = {};
+      monthRecords.forEach(r => {
+        if (!byDate[r.date]) byDate[r.date] = [];
+        byDate[r.date].push(r);
+      });
+
+      const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const todayStr = toDateStr(new Date());
+
+      let html = "";
+      for (let i = 0; i < firstDay; i++) html += `<div class="cal-cell"></div>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = `${monthPrefix}-${String(d).padStart(2, "0")}`;
+        const list = byDate[ds] || [];
+        const sum = list.reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
+        const isSelected = ds === selectedDate;
+        const isToday = ds === todayStr;
+        const dots = [...new Set(list.map(r => r.category))].slice(0, 3)
+          .map(c => `<span class="w-1.5 h-1.5 rounded-full" style="background:${CAT_COLORS[c] || '#64748b'}"></span>`).join("");
+
+        html += `
+          <button onclick="selectDate('${ds}')" class="cal-cell rounded-xl p-1 flex flex-col items-center justify-start border transition ${
+            isSelected
+              ? "border-indigo-600 bg-indigo-50"
+              : sum >= 3000
+                ? "border-amber-200 bg-amber-50/50"
+                : "border-transparent hover:bg-slate-50"
+          }">
+            <span class="text-[11px] font-bold ${isToday ? "bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center" : "text-slate-700"}">${d}</span>
+            ${sum > 0 ? `<span class="text-[9px] font-semibold text-slate-700 mt-1 leading-tight">${sum >= 10000 ? (sum/1000).toFixed(0) + 'k' : '¥' + sum.toLocaleString()}</span>` : ""}
+            ${dots ? `<div class="flex gap-0.5 mt-auto pt-1">${dots}</div>` : ""}
+          </button>`;
+      }
+      document.getElementById("calendarGrid").innerHTML = html;
+      renderSelectedDayDetail();
+    }
+
+    function selectDate(ds) {
+      selectedDate = ds;
+      renderDayView();
+    }
+
+    function renderSelectedDayDetail() {
+      const [y, m, d] = selectedDate.split("-");
+      document.getElementById("selectedDateLabel").textContent = `${Number(y)}年${Number(m)}月${Number(d)}日の支出`;
+      const list = records.filter(r => r.date === selectedDate);
+      const sum = list.reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
+      document.getElementById("selectedDateTotal").textContent = fmtYen(sum);
+
+      const container = document.getElementById("selectedDayList");
+      if (list.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">この日の記録はありません</div>`;
+        return;
+      }
+      container.innerHTML = list.map(renderReceiptCard).join("");
+    }
+
+    function renderReceiptCard(r) {
+      const color = CAT_COLORS[r.category] || "#64748b";
+      const itemsText = (r.items || []).slice(0, 3).map(it => it.name).join("・");
+      return `
+        <button onclick="openEditModal('${r.id}')" class="w-full text-left bg-slate-50 hover:bg-slate-100 rounded-xl p-3 flex items-start justify-between gap-2 transition">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></span>
+              <span class="font-bold text-xs truncate">${escapeHtml(r.merchant || "店舗名なし")}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">${escapeHtml(r.category || "その他")}</span>
+            </div>
+            ${itemsText ? `<div class="text-[11px] text-slate-500 truncate mt-1">${escapeHtml(itemsText)}</div>` : ""}
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-bold text-sm">${fmtYen(r.total_amount)}</div>
+            <div class="text-[10px] text-slate-400">${r.date}</div>
+          </div>
+        </button>`;
+    }
+
+    function getWeekStart(d) {
+      const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      copy.setDate(copy.getDate() - copy.getDay());
+      return copy;
+    }
+
+    function renderWeekView() {
+      const start = getWeekStart(weekAnchorDate);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+      document.getElementById("weekLabel").textContent = `${start.getMonth()+1}/${start.getDate()} 〜 ${end.getMonth()+1}/${end.getDate()}`;
+
+      const days = [];
+      let total = 0;
+      let maxSum = 1;
+      for (let i = 0; i < 7; i++) {
+        const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const ds = toDateStr(dt);
+        const sum = records.filter(r => r.date === ds).reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
+        total += sum;
+        if (sum > maxSum) maxSum = sum;
+        days.push({ ds, label: `${dt.getDate()}`, dow: ["日","月","火","水","木","金","土"][i], sum });
+      }
+      document.getElementById("weekTotal").textContent = fmtYen(total);
+      document.getElementById("weekBars").innerHTML = days.map(d => {
+        const h = d.sum > 0 ? Math.max(8, Math.round((d.sum / maxSum) * 80)) : 2;
+        return `
+          <button onclick="jumpToDate('${d.ds}')" class="flex flex-col items-center gap-1">
+            <span class="text-[9px] text-slate-500">${d.sum > 0 ? Math.round(d.sum/100)/10 + 'k' : ''}</span>
+            <div class="w-full max-w-[26px] rounded-t-md ${d.sum > 0 ? 'bg-indigo-500' : 'bg-slate-200'}" style="height:${h}px"></div>
+            <span class="text-[10px] font-semibold text-slate-600">${d.dow}</span>
+          </button>`;
+      }).join("");
+
+      const sStr = toDateStr(start), eStr = toDateStr(end);
+      const list = records.filter(r => r.date >= sStr && r.date <= eStr);
+      weekChartInst = renderCategoryChart("weekChart", "weekCategoryList", list, weekChartInst);
+      document.getElementById("weekReceiptList").innerHTML = list.length ? list.map(renderReceiptCard).join("") : `<div class="text-xs text-slate-400 text-center py-3">記録なし</div>`;
+    }
+
+    function jumpToDate(ds) {
+      const [y, m] = ds.split("-").map(Number);
+      viewYear = y;
+      viewMonth = m - 1;
+      selectedDate = ds;
+      switchTab("day");
+    }
+
+    function renderMonthView() {
+      document.getElementById("monthViewLabel").textContent = `${viewYear}年 ${viewMonth + 1}月`;
+      const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}`;
+      const list = records.filter(r => (r.date || "").startsWith(prefix));
+      const sum = list.reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      document.getElementById("monthStatTotal").textContent = fmtYen(sum);
+      document.getElementById("monthStatAvg").textContent = fmtYen(sum / daysInMonth);
+
+      const catTotals = {};
+      const shopCounts = {};
+      list.forEach(r => {
+        catTotals[r.category] = (catTotals[r.category] || 0) + (Number(r.total_amount) || 0);
+        if (r.merchant) shopCounts[r.merchant] = (shopCounts[r.merchant] || 0) + 1;
+      });
+      const topCat = Object.entries(catTotals).sort((a,b)=>b[1]-a[1])[0];
+      const topShop = Object.entries(shopCounts).sort((a,b)=>b[1]-a[1])[0];
+      document.getElementById("monthStatTopCat").textContent = topCat ? `${topCat[0]}` : "-";
+      document.getElementById("monthStatTopShop").textContent = topShop ? `${topShop[0]} (${topShop[1]}回)` : "-";
+
+      monthChartInst = renderCategoryChart("monthChart", "monthCategoryList", list, monthChartInst);
+      document.getElementById("monthReceiptList").innerHTML = list.length ? list.map(renderReceiptCard).join("") : `<div class="text-xs text-slate-400 text-center py-3">記録なし</div>`;
+    }
+
+    function renderYearView() {
+      document.getElementById("yearViewLabel").textContent = `${viewYear}年`;
+      const list = records.filter(r => (r.date || "").startsWith(`${viewYear}-`));
+      const monthly = Array(12).fill(0);
+      list.forEach(r => {
+        const m = Number((r.date || "").split("-")[1]) - 1;
+        if (m >= 0 && m < 12) monthly[m] += (Number(r.total_amount) || 0);
+      });
+      document.getElementById("yearTotal").textContent = fmtYen(monthly.reduce((a,b)=>a+b,0));
+
+      const ctx = document.getElementById("yearChart").getContext("2d");
+      if (yearChartInst) yearChartInst.destroy();
+      yearChartInst = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"],
+          datasets: [{ data: monthly, backgroundColor: "#6366f1", borderRadius: 6 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          onClick: (_, els) => {
+            if (els.length > 0) {
+              viewMonth = els[0].index;
+              switchTab("month");
             }
+          },
+          scales: { y: { ticks: { callback: v => v >= 1000 ? (v/1000)+'k' : v } } }
+        }
+      });
 
-            renderApp();
+      const catTotals = {};
+      let grand = 0;
+      list.forEach(r => {
+        const amt = Number(r.total_amount) || 0;
+        catTotals[r.category] = (catTotals[r.category] || 0) + amt;
+        grand += amt;
+      });
+      const sorted = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
+      document.getElementById("yearCategoryList").innerHTML = sorted.length
+        ? sorted.map(([c,v]) => `
+          <div class="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full" style="background:${CAT_COLORS[c]||'#64748b'}"></span>${c}</span>
+            <span class="font-semibold">${fmtYen(v)} <span class="text-slate-400 font-normal">(${grand ? Math.round(v/grand*100) : 0}%)</span></span>
+          </div>`).join("")
+        : `<div class="text-slate-400 text-center py-2">記録なし</div>`;
+    }
+
+    function renderCategoryChart(canvasId, listId, list, prevInst) {
+      const catTotals = {};
+      let total = 0;
+      list.forEach(r => {
+        const amt = Number(r.total_amount) || 0;
+        catTotals[r.category] = (catTotals[r.category] || 0) + amt;
+        total += amt;
+      });
+      const entries = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
+      const ctx = document.getElementById(canvasId).getContext("2d");
+      if (prevInst) prevInst.destroy();
+      const inst = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels: entries.length ? entries.map(e => e[0]) : ["データなし"],
+          datasets: [{
+            data: entries.length ? entries.map(e => e[1]) : [1],
+            backgroundColor: entries.length ? entries.map(e => CAT_COLORS[e[0]] || "#64748b") : ["#e2e8f0"],
+            borderWidth: 0
+          }]
+        },
+        options: { cutout: "64%", plugins: { legend: { display: false } } }
+      });
+
+      document.getElementById(listId).innerHTML = entries.length
+        ? entries.map(([c,v]) => `
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full" style="background:${CAT_COLORS[c]||'#64748b'}"></span>${c}</span>
+            <span class="font-semibold">${fmtYen(v)} <span class="text-slate-400 font-normal">(${Math.round(v/total*100)}%)</span></span>
+          </div>`).join("")
+        : `<div class="text-slate-400 text-center">データなし</div>`;
+      return inst;
+    }
+
+    async function resizeImageToBase64(file, maxSide = 1600, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("画像の読み込みに失敗しました"));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("この画像形式はブラウザで開けませんでした"));
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > maxSide || height > maxSide) {
+              const ratio = Math.min(maxSide / width, maxSide / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL("image/jpeg", quality);
+            resolve({ mimeType: "image/jpeg", base64: dataUrl.split(",")[1] });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleImageSelected(event) {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file || isBusy) return;
+
+      isBusy = true;
+      document.getElementById("loadingOverlay").classList.remove("hidden");
+      hideStatus();
+
+      try {
+        const imgPayload = await resizeImageToBase64(file);
+        const res = await fetch(getWorkerUrl(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            images: [imgPayload],
+            fallback_date: selectedDate
+          })
         });
 
-        function formatDate(d) {
-            const y = d.getFullYear();
-            const m = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            return `${y}-${m}-${day}`;
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error ? `${data.error} (${res.status})` : `サーバーエラー (${res.status})`);
         }
 
-        function parseLocalDate(dateStr) {
-            const [y, m, d] = dateStr.split('-').map(Number);
-            return new Date(y, m - 1, d);
+        const list = Array.isArray(data.receipts) ? data.receipts : [];
+        if (list.length === 0) {
+          showStatus("レシートを読み取れませんでした。1枚ずつ明るい場所で撮影するか、手入力で追加してください。", "warn");
+          return;
         }
 
-        function saveToStorage() {
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(receipts));
-            } catch (e) {
-                showToast('保存容量がいっぱいです。不要な画像を削除してください。');
-            }
+        const newItems = list.map(r => ({
+          id: "rcpt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          date: r.date || selectedDate,
+          date_missing: !r.date,
+          merchant: r.merchant || "",
+          total_amount: Number(r.total_amount) || 0,
+          category: CATEGORIES.includes(r.category) ? r.category : "その他",
+          confidence: typeof r.confidence === "number" ? r.confidence : 0.8,
+          needs_review: Boolean(r.needs_review) || !r.date || (typeof r.confidence === "number" && r.confidence < 0.65),
+          region_hint: r.region_hint || "",
+          items: Array.isArray(r.items) ? r.items : []
+        }));
+
+        pendingReviews = [...newItems, ...pendingReviews];
+        savePending();
+        openReviewModal();
+
+        const warnCount = newItems.filter(x => x.needs_review).length;
+        if (warnCount > 0) {
+          showStatus(`${newItems.length}件検出しました（うち${warnCount}件は要確認です）。内容を確認して登録してください。`, "warn");
+        } else {
+          showStatus(`${newItems.length}件のレシートを読み取りました。確認して登録してください。`, "info");
         }
-
-        function loadSampleData(showNotice = true) {
-            const today = new Date();
-            const addDays = (base, delta) => {
-                const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta);
-                return formatDate(d);
-            };
-            const firstOfThisMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-            const lastMonthDate = (day) => formatDate(new Date(today.getFullYear(), today.getMonth() - 1, day));
-            const twoMonthsAgoDate = (day) => formatDate(new Date(today.getFullYear(), today.getMonth() - 2, day));
-
-            receipts = [
-                // 今月のデータ（カレンダーや週タブですぐに変化がわかるように分散）
-                {
-                    id: 'sample-1', isSample: true, date: formatDate(today),
-                    store: 'ライフ 〇〇店', amount: 2480, category: '食費',
-                    items: [
-                        { name: '国産若鶏もも肉', price: 498 },
-                        { name: '牛乳 1L', price: 238 },
-                        { name: 'レタス', price: 198 },
-                        { name: 'お米 2kg', price: 1280 },
-                        { name: 'その他・消費税', price: 266 }
-                    ], image: null
-                },
-                {
-                    id: 'sample-2', isSample: true, date: formatDate(today),
-                    store: 'スターバックス コーヒー', amount: 650, category: 'カフェ・外食',
-                    items: [
-                        { name: 'ドリップコーヒー (G)', price: 440 },
-                        { name: 'シュガードーナツ', price: 210 }
-                    ], image: null
-                },
-                {
-                    id: 'sample-3', isSample: true, date: addDays(today, -1),
-                    store: 'マツモトキヨシ', amount: 1420, category: '日用品',
-                    items: [
-                        { name: '洗濯洗剤 詰替用', price: 548 },
-                        { name: 'ティッシュペーパー 5箱', price: 398 },
-                        { name: '歯磨き粉', price: 474 }
-                    ], image: null
-                },
-                {
-                    id: 'sample-4', isSample: true, date: addDays(today, -2),
-                    store: 'JR東日本 モバイルSuica', amount: 1500, category: '交通費',
-                    items: [{ name: 'チャージ', price: 1500 }], image: null
-                },
-                {
-                    id: 'sample-5', isSample: true, date: formatDate(firstOfThisMonth),
-                    store: 'ユニクロ', amount: 5990, category: '美容・衣服',
-                    items: [
-                        { name: 'エアリズムコットンクルーネックT', price: 1990 },
-                        { name: 'ウルトラライトダウン', price: 4000 }
-                    ], image: null
-                },
-                {
-                    id: 'sample-6', isSample: true, date: addDays(today, -3),
-                    store: 'TOHOシネマズ', amount: 2000, category: '娯楽・趣味',
-                    items: [{ name: '映画鑑賞チケット', price: 2000 }], image: null
-                },
-                // 先月のデータ
-                {
-                    id: 'sample-7', isSample: true, date: lastMonthDate(5),
-                    store: '業務スーパー', amount: 4280, category: '食費',
-                    items: [
-                        { name: '冷凍うどん 5食', price: 248 },
-                        { name: '鶏むね肉 2kg', price: 1180 },
-                        { name: 'まとめ買い食材', price: 2852 }
-                    ], image: null
-                },
-                {
-                    id: 'sample-8', isSample: true, date: lastMonthDate(14),
-                    store: 'サイゼリヤ', amount: 1350, category: 'カフェ・外食',
-                    items: [
-                        { name: 'ミラノ風ドリア', price: 300 },
-                        { name: 'マルゲリータピザ', price: 400 },
-                        { name: 'その他', price: 650 }
-                    ], image: null
-                },
-                {
-                    id: 'sample-9', isSample: true, date: lastMonthDate(22),
-                    store: 'Amazon.co.jp', amount: 3480, category: '日用品',
-                    items: [{ name: 'シャンプー・ボディソープセット', price: 3480 }], image: null
-                },
-                // 先々月のデータ（年毎タブの棒グラフ確認用）
-                {
-                    id: 'sample-10', isSample: true, date: twoMonthsAgoDate(10),
-                    store: 'イオンモール', amount: 6850, category: '食費',
-                    items: [{ name: '食料品まとめ買い', price: 6850 }], image: null
-                },
-                {
-                    id: 'sample-11', isSample: true, date: twoMonthsAgoDate(19),
-                    store: '無印良品', amount: 2990, category: 'その他',
-                    items: [{ name: '収納ボックス', price: 2990 }], image: null
-                }
-            ];
-            saveToStorage();
-            closeSettingsModal();
-            renderApp();
-            if (showNotice) showToast('サンプルデータを読み込みました');
-        }
-
-        // ==========================================
-        // ビュー切り替え・ナビゲーション
-        // ==========================================
-        function switchView(view) {
-            currentView = view;
-            const views = ['daily', 'weekly', 'monthly', 'yearly'];
-            views.forEach(v => {
-                const cap = v.charAt(0).toUpperCase() + v.slice(1);
-                const tab = document.getElementById('tab' + cap);
-                const panel = document.getElementById('view' + cap + 'Panel');
-                if (v === view) {
-                    tab.className = 'py-2 text-xs font-bold rounded-xl transition-all duration-200 bg-white text-slate-900 shadow-sm';
-                    panel.classList.remove('hidden');
-                } else {
-                    tab.className = 'py-2 text-xs font-semibold rounded-xl transition-all duration-200 text-slate-600 hover:text-slate-900';
-                    panel.classList.add('hidden');
-                }
-            });
-            renderApp();
-        }
-
-        function jumpToToday() {
-            const today = new Date();
-            selectedDate = formatDate(today);
-            selectedMonth = selectedDate.slice(0, 7);
-            selectedYear = selectedDate.slice(0, 4);
-            renderApp();
-        }
-
-        function selectCalendarDate(dateStr) {
-            selectedDate = dateStr;
-            selectedMonth = dateStr.slice(0, 7);
-            selectedYear = dateStr.slice(0, 4);
-            renderApp();
-        }
-
-        function getWeekRange(dateStr) {
-            const d = parseLocalDate(dateStr);
-            const day = d.getDay(); // 0=日〜6=土
-            const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
-            const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
-            const dates = [];
-            for (let i = 0; i < 7; i++) {
-                const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-                dates.push(formatDate(cur));
-            }
-            return { start, end, dates };
-        }
-
-        function navigatePeriod(delta) {
-            if (currentView === 'daily' || currentView === 'monthly') {
-                const [y, m] = selectedMonth.split('-').map(Number);
-                const d = new Date(y, m - 1 + delta, 1);
-                selectedMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                selectedYear = String(d.getFullYear());
-                if (!selectedDate.startsWith(selectedMonth)) {
-                    selectedDate = `${selectedMonth}-01`;
-                }
-            } else if (currentView === 'weekly') {
-                const d = parseLocalDate(selectedDate);
-                d.setDate(d.getDate() + delta * 7);
-                selectedDate = formatDate(d);
-                selectedMonth = selectedDate.slice(0, 7);
-                selectedYear = selectedDate.slice(0, 4);
-            } else if (currentView === 'yearly') {
-                selectedYear = String(Number(selectedYear) + delta);
-                selectedMonth = `${selectedYear}-${selectedMonth.slice(5, 7)}`;
-                selectedDate = `${selectedMonth}-01`;
-            }
-            renderApp();
-        }
-
-        // ==========================================
-        // レンダリング（メイン制御）
-        // ==========================================
-        function renderApp() {
-            const hasSample = receipts.some(r => r.isSample);
-            document.getElementById('sampleBanner').classList.toggle('hidden', !hasSample);
-
-            const receiptSection = document.getElementById('receiptSection');
-            receiptSection.classList.remove('hidden');
-
-            if (currentView === 'daily') {
-                renderDailyCalendarView();
-            } else if (currentView === 'weekly') {
-                renderWeeklyView();
-            } else if (currentView === 'monthly') {
-                renderMonthlyView();
-            } else if (currentView === 'yearly') {
-                renderYearlyView();
-            }
-        }
-
-        // ① 日毎（カレンダー）ビュー
-        function renderDailyCalendarView() {
-            const [y, m] = selectedMonth.split('-').map(Number);
-            const monthReceipts = receipts.filter(r => r.date && r.date.startsWith(selectedMonth));
-            const monthTotal = monthReceipts.reduce((s, r) => s + Number(r.amount || 0), 0);
-
-            document.getElementById('periodTitle').textContent = `${y}年${m}月`;
-            document.getElementById('periodSubtitle').textContent = `月間合計 ¥${monthTotal.toLocaleString()}`;
-
-            // 日別の集計マップ
-            const byDate = {};
-            monthReceipts.forEach(r => {
-                if (!byDate[r.date]) byDate[r.date] = { total: 0, count: 0, categories: [] };
-                byDate[r.date].total += Number(r.amount || 0);
-                byDate[r.date].count += 1;
-                if (!byDate[r.date].categories.includes(r.category)) {
-                    byDate[r.date].categories.push(r.category);
-                }
-            });
-
-            // 支出多めの閾値（記録がある日の平均または5,000円以上）
-            const dailyValues = Object.values(byDate).map(x => x.total);
-            const avgDaySpend = dailyValues.length ? dailyValues.reduce((a, b) => a + b, 0) / dailyValues.length : 5000;
-            const highThreshold = Math.max(3000, avgDaySpend * 1.4);
-
-            const firstDay = new Date(y, m - 1, 1);
-            const startDow = firstDay.getDay();
-            const daysInMonth = new Date(y, m, 0).getDate();
-            const todayStr = formatDate(new Date());
-
-            const grid = document.getElementById('calendarGrid');
-            let html = '';
-
-            // 前月の空白セル
-            for (let i = 0; i < startDow; i++) {
-                html += `<div class="cal-cell rounded-xl bg-slate-50/40"></div>`;
-            }
-
-            // 当月の各日セル
-            for (let day = 1; day <= daysInMonth; day++) {
-                const dateStr = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                const info = byDate[dateStr];
-                const isSelected = dateStr === selectedDate;
-                const isToday = dateStr === todayStr;
-                const isHigh = info && info.total >= highThreshold;
-
-                const dow = (startDow + day - 1) % 7;
-                const numColor = isSelected
-                    ? 'text-white'
-                    : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-blue-500' : 'text-slate-700';
-
-                const bgClass = isSelected
-                    ? 'bg-teal-600 border-teal-600 shadow-md shadow-teal-600/20'
-                    : isToday
-                        ? 'bg-teal-50/80 border-teal-400 border'
-                        : isHigh
-                            ? 'bg-amber-50/80 border-amber-200 border hover:bg-amber-100/60'
-                            : info
-                                ? 'bg-slate-50/80 border-slate-200/70 border hover:bg-slate-100'
-                                : 'bg-white border-transparent border hover:bg-slate-50';
-
-                const dotsHtml = info
-                    ? info.categories.slice(0, 3).map(cat => {
-                        const color = isSelected ? '#ffffff' : (CATEGORY_MAP[cat]?.color || '#0d9488');
-                        return `<span class="w-1.5 h-1.5 rounded-full" style="background-color:${color}"></span>`;
-                    }).join('')
-                    : '';
-
-                const amountLabel = info
-                    ? `<span class="text-[9px] font-bold leading-tight tracking-tight ${isSelected ? 'text-teal-50' : isHigh ? 'text-amber-700' : 'text-slate-700'}">¥${info.total >= 10000 ? (info.total / 10000).toFixed(1) + '万' : info.total.toLocaleString()}</span>`
-                    : '';
-
-                html += `
-                    <button onclick="selectCalendarDate('${dateStr}')" class="cal-cell rounded-xl p-1 flex flex-col items-center justify-between ${bgClass}">
-                        <span class="text-[11px] font-bold leading-none ${numColor}">${day}</span>
-                        <div class="flex items-center justify-center gap-0.5 h-2">${dotsHtml}</div>
-                        <div class="h-3 flex items-center justify-center">${amountLabel}</div>
-                    </button>
-                `;
-            }
-            grid.innerHTML = html;
-
-            // 下部：選択した日の詳細リスト
-            const dayReceipts = receipts
-                .filter(r => r.date === selectedDate)
-                .sort((a, b) => b.id.localeCompare(a.id));
-            const dayTotal = dayReceipts.reduce((s, r) => s + Number(r.amount || 0), 0);
-            const [, sm, sd] = selectedDate.split('-').map(Number);
-
-            document.getElementById('listTitle').textContent = `${sm}月${sd}日の支出詳細`;
-            document.getElementById('receiptCount').textContent = `${dayReceipts.length}件`;
-            const badge = document.getElementById('selectedDayTotalBadge');
-            badge.textContent = `合計 ¥${dayTotal.toLocaleString()}`;
-            badge.classList.toggle('hidden', dayReceipts.length === 0);
-
-            renderReceiptList(dayReceipts, true);
-        }
-
-        // ② 週ごとビュー
-        function renderWeeklyView() {
-            const { start, end, dates } = getWeekRange(selectedDate);
-            const weekReceipts = receipts.filter(r => dates.includes(r.date));
-            const total = weekReceipts.reduce((s, r) => s + Number(r.amount || 0), 0);
-
-            document.getElementById('periodTitle').textContent = `${start.getMonth() + 1}/${start.getDate()} 〜 ${end.getMonth() + 1}/${end.getDate()}`;
-            document.getElementById('periodSubtitle').textContent = `${start.getFullYear()}年 週間まとめ`;
-            document.getElementById('weeklyTotal').textContent = total.toLocaleString();
-
-            // 曜日別支出バー
-            const dowLabels = ['日', '月', '火', '水', '木', '金', '土'];
-            const dayTotals = dates.map(d => weekReceipts.filter(r => r.date === d).reduce((s, r) => s + Number(r.amount || 0), 0));
-            const maxDay = Math.max(1, ...dayTotals);
-
-            document.getElementById('weeklyDayBars').innerHTML = dates.map((d, idx) => {
-                const dt = parseLocalDate(d);
-                const val = dayTotals[idx];
-                const pct = Math.round((val / maxDay) * 100);
-                const labelColor = idx === 0 ? 'text-rose-500' : idx === 6 ? 'text-blue-500' : 'text-slate-600';
-                return `
-                    <button onclick="selectedDate='${d}'; switchView('daily');" class="w-full flex items-center gap-2.5 text-left group">
-                        <span class="w-12 text-xs font-bold ${labelColor} flex-shrink-0">${dt.getMonth() + 1}/${dt.getDate()}(${dowLabels[idx]})</span>
-                        <div class="flex-1 h-4 bg-slate-100 rounded-full overflow-hidden">
-                            <div class="h-full bg-teal-500 rounded-full transition-all duration-300 group-hover:bg-teal-600" style="width: ${val > 0 ? Math.max(4, pct) : 0}%"></div>
-                        </div>
-                        <span class="w-16 text-right text-xs font-bold text-slate-800 flex-shrink-0">¥${val.toLocaleString()}</span>
-                    </button>
-                `;
-            }).join('');
-
-            // 補助円グラフ
-            const catTotals = getCategoryTotals(weekReceipts);
-            renderMiniDoughnut('weeklyChart', catTotals, total, 'weekly');
-            renderCompactCategoryList('weeklyCategoryList', catTotals, total);
-
-            // レシート一覧
-            weekReceipts.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
-            document.getElementById('listTitle').textContent = 'この週のレシート一覧';
-            document.getElementById('receiptCount').textContent = `${weekReceipts.length}件`;
-            document.getElementById('selectedDayTotalBadge').classList.add('hidden');
-            renderReceiptList(weekReceipts, false);
-        }
-
-        // ③ 月ごとビュー
-        function renderMonthlyView() {
-            const [y, m] = selectedMonth.split('-').map(Number);
-            const monthReceipts = receipts.filter(r => r.date && r.date.startsWith(selectedMonth));
-            const total = monthReceipts.reduce((s, r) => s + Number(r.amount || 0), 0);
-            const daysInMonth = new Date(y, m, 0).getDate();
-
-            document.getElementById('periodTitle').textContent = `${y}年${m}月`;
-            document.getElementById('periodSubtitle').textContent = `月間レポート (${monthReceipts.length}件)`;
-            document.getElementById('monthlyTotal').textContent = total.toLocaleString();
-            document.getElementById('monthlyDailyAvg').textContent = `¥${Math.round(total / daysInMonth).toLocaleString()}`;
-
-            const catTotals = getCategoryTotals(monthReceipts);
-            const topCat = Object.entries(catTotals).sort((a, b) => b[1] - a[1])[0];
-            document.getElementById('monthlyTopCategory').textContent = topCat ? `${CATEGORY_MAP[topCat[0]]?.icon || ''} ${topCat[0]}` : '-';
-
-            const storeTotals = {};
-            monthReceipts.forEach(r => {
-                const s = r.store || '店舗名不明';
-                storeTotals[s] = (storeTotals[s] || 0) + Number(r.amount || 0);
-            });
-            const topStore = Object.entries(storeTotals).sort((a, b) => b[1] - a[1])[0];
-            document.getElementById('monthlyTopStore').textContent = topStore ? topStore[0] : '-';
-
-            // 補助円グラフ
-            const emptyEl = document.getElementById('emptyMonthlyChart');
-            const canvas = document.getElementById('monthlyChart');
-            if (total === 0) {
-                canvas.style.display = 'none';
-                emptyEl.classList.remove('hidden');
-                if (monthlyChartInstance) { monthlyChartInstance.destroy(); monthlyChartInstance = null; }
-            } else {
-                canvas.style.display = 'block';
-                emptyEl.classList.add('hidden');
-                renderMiniDoughnut('monthlyChart', catTotals, total, 'monthly');
-            }
-            renderCompactCategoryList('monthlyCategoryBreakdown', catTotals, total);
-
-            // レシート一覧
-            monthReceipts.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
-            document.getElementById('listTitle').textContent = `${m}月のレシート一覧`;
-            document.getElementById('receiptCount').textContent = `${monthReceipts.length}件`;
-            document.getElementById('selectedDayTotalBadge').classList.add('hidden');
-            renderReceiptList(monthReceipts, false);
-        }
-
-        // ④ 年毎ビュー
-        function renderYearlyView() {
-            const yearReceipts = receipts.filter(r => r.date && r.date.startsWith(selectedYear + '-'));
-            const total = yearReceipts.reduce((s, r) => s + Number(r.amount || 0), 0);
-
-            document.getElementById('periodTitle').textContent = `${selectedYear}年`;
-            document.getElementById('periodSubtitle').textContent = `年間まとめ (${yearReceipts.length}件)`;
-            document.getElementById('yearlyTotal').textContent = total.toLocaleString();
-
-            // 1月〜12月の集計
-            const monthlyData = new Array(12).fill(0);
-            yearReceipts.forEach(r => {
-                const mIdx = Number(r.date.slice(5, 7)) - 1;
-                if (mIdx >= 0 && mIdx < 12) monthlyData[mIdx] += Number(r.amount || 0);
-            });
-
-            const canvas = document.getElementById('yearlyChart');
-            if (yearlyChartInstance) yearlyChartInstance.destroy();
-            yearlyChartInstance = new Chart(canvas, {
-                type: 'bar',
-                data: {
-                    labels: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
-                    datasets: [{
-                        data: monthlyData,
-                        backgroundColor: '#0d9488',
-                        borderRadius: 6,
-                        hoverBackgroundColor: '#0f766e'
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                            padding: 8,
-                            cornerRadius: 8,
-                            callbacks: {
-                                label: ctx => ` ¥${ctx.raw.toLocaleString()}`
-                            }
-                        }
-                    },
-                    scales: {
-                        x: { grid: { display: false }, ticks: { font: { size: 10 } } },
-                        y: {
-                            beginAtZero: true,
-                            grid: { color: '#f1f5f9' },
-                            ticks: {
-                                font: { size: 10 },
-                                callback: v => v >= 10000 ? `${v / 10000}万` : v
-                            }
-                        }
-                    },
-                    onClick: (_, elements) => {
-                        if (elements.length > 0) {
-                            const m = String(elements[0].index + 1).padStart(2, '0');
-                            selectedMonth = `${selectedYear}-${m}`;
-                            selectedDate = `${selectedMonth}-01`;
-                            switchView('monthly');
-                        }
-                    }
-                }
-            });
-
-            const catTotals = getCategoryTotals(yearReceipts);
-            renderCompactCategoryList('yearlyCategoryBreakdown', catTotals, total);
-
-            // 下部リストは今年の最新レシート一覧
-            const sorted = [...yearReceipts].sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
-            document.getElementById('listTitle').textContent = `${selectedYear}年のレシート一覧`;
-            document.getElementById('receiptCount').textContent = `${sorted.length}件`;
-            document.getElementById('selectedDayTotalBadge').classList.add('hidden');
-            renderReceiptList(sorted.slice(0, 30), false);
-        }
-
-        function getCategoryTotals(list) {
-            const totals = {};
-            list.forEach(r => {
-                const cat = CATEGORY_MAP[r.category] ? r.category : 'その他';
-                totals[cat] = (totals[cat] || 0) + Number(r.amount || 0);
-            });
-            return totals;
-        }
-
-        function renderMiniDoughnut(canvasId, catTotals, total, type) {
-            const canvas = document.getElementById(canvasId);
-            if (!canvas) return;
-            if (type === 'weekly' && weeklyChartInstance) weeklyChartInstance.destroy();
-            if (type === 'monthly' && monthlyChartInstance) monthlyChartInstance.destroy();
-
-            const entries = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
-            const instance = new Chart(canvas, {
-                type: 'doughnut',
-                data: {
-                    labels: entries.map(([cat]) => cat),
-                    datasets: [{
-                        data: entries.length ? entries.map(([, v]) => v) : [1],
-                        backgroundColor: entries.length ? entries.map(([cat]) => CATEGORY_MAP[cat]?.color || '#64748b') : ['#e2e8f0'],
-                        borderWidth: 2,
-                        borderColor: '#ffffff'
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    cutout: '62%',
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            enabled: entries.length > 0,
-                            callbacks: {
-                                label: ctx => ` ¥${ctx.raw.toLocaleString()} (${Math.round((ctx.raw / total) * 100)}%)`
-                            }
-                        }
-                    }
-                }
-            });
-            if (type === 'weekly') weeklyChartInstance = instance;
-            if (type === 'monthly') monthlyChartInstance = instance;
-        }
-
-        function renderCompactCategoryList(containerId, catTotals, total) {
-            const el = document.getElementById(containerId);
-            if (!el) return;
-            if (total === 0) {
-                el.innerHTML = `<p class="text-xs text-slate-400">まだデータがありません</p>`;
-                return;
-            }
-            const entries = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
-            el.innerHTML = entries.map(([cat, val]) => {
-                const meta = CATEGORY_MAP[cat] || CATEGORY_MAP['その他'];
-                const pct = Math.round((val / total) * 100);
-                return `
-                    <div class="flex items-center justify-between text-xs">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${meta.color}"></span>
-                            <span class="font-medium text-slate-700 truncate">${meta.icon} ${cat}</span>
-                        </div>
-                        <div class="flex items-center gap-2 flex-shrink-0">
-                            <span class="text-slate-400 w-8 text-right">${pct}%</span>
-                            <span class="font-bold text-slate-900 w-16 text-right">¥${val.toLocaleString()}</span>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        function renderReceiptList(list, showItemsDetail = false) {
-            const container = document.getElementById('receiptList');
-            if (list.length === 0) {
-                container.innerHTML = `
-                    <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-7 text-center">
-                        <p class="text-sm font-medium text-slate-500">この期間のレシートがありません</p>
-                        <p class="text-xs text-slate-400 mt-1">下の「レシートを撮影・選択」から追加できます</p>
-                    </div>
-                `;
-                return;
-            }
-
-            container.innerHTML = list.map(r => {
-                const meta = CATEGORY_MAP[r.category] || CATEGORY_MAP['その他'];
-                const [, m, d] = r.date.split('-');
-                const items = Array.isArray(r.items) ? r.items : [];
-                const itemsSummary = showItemsDetail && items.length > 0
-                    ? `<div class="mt-2 pt-2 border-t border-slate-100 space-y-1">
-                        ${items.slice(0, 4).map(it => `
-                            <div class="flex items-center justify-between text-[11px] text-slate-600">
-                                <span class="truncate pr-2">・${escapeHtml(it.name)}</span>
-                                <span class="font-medium flex-shrink-0">¥${Number(it.price || 0).toLocaleString()}</span>
-                            </div>
-                        `).join('')}
-                        ${items.length > 4 ? `<p class="text-[10px] text-slate-400">ほか ${items.length - 4} 点...</p>` : ''}
-                    </div>`
-                    : '';
-
-                return `
-                    <button onclick="openEditModal('${r.id}')" class="w-full text-left bg-white hover:bg-slate-50/80 active:scale-[0.99] rounded-2xl p-3.5 border border-slate-200/70 shadow-sm transition-all">
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-11 h-11 rounded-xl flex items-center justify-center text-xl flex-shrink-0" style="background-color: ${meta.bg}; color: ${meta.text}">
-                                    ${meta.icon}
-                                </div>
-                                <div class="min-w-0">
-                                    <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(r.store || '店舗名不明')}</p>
-                                    <p class="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                                        <span>${Number(m)}/${Number(d)}</span>
-                                        <span>•</span>
-                                        <span>${r.category}</span>
-                                        ${items.length > 0 ? `<span>• ${items.length}点</span>` : ''}
-                                    </p>
-                                </div>
-                            </div>
-                            <div class="text-right flex-shrink-0">
-                                <p class="text-sm font-bold text-slate-900">¥${Number(r.amount || 0).toLocaleString()}</p>
-                                ${r.image ? `<span class="inline-block text-[10px] font-medium text-teal-600 bg-teal-50 px-1.5 py-0.5 rounded mt-0.5">写真あり</span>` : ''}
-                            </div>
-                        </div>
-                        ${itemsSummary}
-                    </button>
-                `;
-            }).join('');
-        }
-
-        function renderReceiptList(list) {
-            const container = document.getElementById('receiptList');
-            if (list.length === 0) {
-                container.innerHTML = `
-                    <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
-                        <p class="text-sm font-medium text-slate-500">レシートがありません</p>
-                        <p class="text-xs text-slate-400 mt-1">下の「レシートを撮影・選択」から追加できます</p>
-                    </div>
-                `;
-                return;
-            }
-
-            container.innerHTML = list.map(r => {
-                const meta = CATEGORY_MAP[r.category] || CATEGORY_MAP['その他'];
-                const [, m, d] = r.date.split('-');
-                const itemCount = Array.isArray(r.items) ? r.items.length : 0;
-                return `
-                    <button onclick="openEditModal('${r.id}')" class="w-full text-left bg-white hover:bg-slate-50/80 active:scale-[0.99] rounded-2xl p-3.5 border border-slate-200/70 shadow-sm flex items-center justify-between gap-3 transition-all">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-11 h-11 rounded-xl flex items-center justify-center text-xl flex-shrink-0" style="background-color: ${meta.bg}; color: ${meta.text}">
-                                ${meta.icon}
-                            </div>
-                            <div class="min-w-0">
-                                <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(r.store || '店舗名不明')}</p>
-                                <p class="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                                    <span>${Number(m)}/${Number(d)}</span>
-                                    <span>•</span>
-                                    <span>${r.category}</span>
-                                    ${itemCount > 0 ? `<span>• ${itemCount}点</span>` : ''}
-                                </p>
-                            </div>
-                        </div>
-                        <div class="text-right flex-shrink-0">
-                            <p class="text-sm font-bold text-slate-900">¥${Number(r.amount || 0).toLocaleString()}</p>
-                            ${r.image ? `<span class="inline-block text-[10px] font-medium text-teal-600 bg-teal-50 px-1.5 py-0.5 rounded mt-0.5">写真あり</span>` : ''}
-                        </div>
-                    </button>
-                `;
-            }).join('');
-        }
-
-        function escapeHtml(str) {
-            return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-        }
-
-        // ==========================================
-        // 画像アップロード & Gemini API 解析
-        // ==========================================
-        async function handleImageUpload(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            event.target.value = ''; // 同じファイルを再選択できるようにリセット
-
-            document.getElementById('loadingOverlay').classList.remove('hidden');
-
-            try {
-                // 画像をリサイズ・圧縮してBase64化（API高速化・localStorage容量節約）
-                const { base64, dataUrl } = await compressImage(file, 1024, 0.78);
-                pendingImageBase64 = dataUrl;
-
-                // Gemini APIを呼び出してJSON抽出
-                const extracted = await analyzeReceiptWithGemini(base64, 'image/jpeg');
-
-                document.getElementById('loadingOverlay').classList.add('hidden');
-                openNewReceiptModal(extracted, dataUrl);
-            } catch (error) {
-                console.error('レシート解析エラー:', error);
-                document.getElementById('loadingOverlay').classList.add('hidden');
-                showToast('読み取りに失敗しました。手動で確認・入力してください。');
-                // 失敗した場合も画像は添付したまま編集モーダルを開く
-                openNewReceiptModal({
-                    date: formatDate(new Date()),
-                    store: '',
-                    amount: 0,
-                    category: 'その他',
-                    items: []
-                }, pendingImageBase64);
-            }
-        }
-
-        function compressImage(file, maxSize, quality) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        let { width, height } = img;
-                        if (width > maxSize || height > maxSize) {
-                            if (width > height) {
-                                height = Math.round((height * maxSize) / width);
-                                width = maxSize;
-                            } else {
-                                width = Math.round((width * maxSize) / height);
-                                height = maxSize;
-                            }
-                        }
-                        const canvas = document.createElement('canvas');
-                        canvas.width = width;
-                        canvas.height = height;
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, width, height);
-                        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-                        const base64 = dataUrl.split(',')[1];
-                        resolve({ base64, dataUrl });
-                    };
-                    img.onerror = reject;
-                    img.src = e.target.result;
-                };
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-        }
-
-        async function analyzeReceiptWithGemini(base64ImageData, mimeType) {
-            const apiKey = "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-            const prompt = `このレシート画像から以下の情報を正確に抽出してJSON形式で返してください。
-- date: 購入日付（YYYY-MM-DD形式。読み取れない場合は今日の日付）
-- store: 店舗名
-- amount: 合計金額（税込の数値のみ）
-- category: 以下の7つのうち最も適切な1つを選択：["食費", "日用品", "カフェ・外食", "交通費", "娯楽・趣味", "美容・衣服", "その他"]
-- items: 購入品目のリスト（name: 品名, price: 金額の数値）`;
-
-            const payload = {
-                contents: [
-                    {
-                        role: "user",
-                        parts: [
-                            { text: prompt },
-                            {
-                                inlineData: {
-                                    mimeType: mimeType,
-                                    data: base64ImageData
-                                }
-                            }
-                        ]
-                    }
-                ],
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "OBJECT",
-                        properties: {
-                            date: { type: "STRING" },
-                            store: { type: "STRING" },
-                            amount: { type: "NUMBER" },
-                            category: {
-                                type: "STRING",
-                                enum: ["食費", "日用品", "カフェ・外食", "交通費", "娯楽・趣味", "美容・衣服", "その他"]
-                            },
-                            items: {
-                                type: "ARRAY",
-                                items: {
-                                    type: "OBJECT",
-                                    properties: {
-                                        name: { type: "STRING" },
-                                        price: { type: "NUMBER" }
-                                    },
-                                    required: ["name", "price"]
-                                }
-                            }
-                        },
-                        required: ["date", "store", "amount", "category", "items"]
-                    }
-                }
-            };
-
-            // 指数バックオフ付きリトライ
-            const maxRetries = 3;
-            for (let i = 0; i < maxRetries; i++) {
-                try {
-                    const response = await fetch(apiUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-                    if (!response.ok) {
-                        throw new Error(`API HTTP Error: ${response.status}`);
-                    }
-                    const result = await response.json();
-                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
-                    if (!text) throw new Error('Empty response from Gemini');
-                    return JSON.parse(text);
-                } catch (err) {
-                    if (i === maxRetries - 1) throw err;
-                    await new Promise(r => setTimeout(r, Math.pow(2, i) * 1000));
-                }
-            }
-        }
-
-        // ==========================================
-        // 確認・編集モーダル操作
-        // ==========================================
-        function openNewReceiptModal(data, imageUrl) {
-            editingReceiptId = null;
-            pendingImageBase64 = imageUrl || null;
-            document.getElementById('modalTitle').textContent = '読み取り結果の確認・登録';
-            document.getElementById('deleteReceiptBtn').classList.add('hidden');
-            fillModalForm(data, imageUrl);
-            document.getElementById('receiptModal').classList.remove('hidden');
-        }
-
-        function openEditModal(id) {
-            const r = receipts.find(item => item.id === id);
-            if (!r) return;
-            editingReceiptId = r.id;
-            pendingImageBase64 = r.image || null;
-            document.getElementById('modalTitle').textContent = 'レシートの詳細・編集';
-            document.getElementById('deleteReceiptBtn').classList.remove('hidden');
-            fillModalForm(r, r.image);
-            document.getElementById('receiptModal').classList.remove('hidden');
-        }
-
-        function fillModalForm(data, imageUrl) {
-            document.getElementById('editStore').value = data.store || '';
-            document.getElementById('editDate').value = data.date || formatDate(new Date());
-            document.getElementById('editAmount').value = data.amount || 0;
-            document.getElementById('editCategory').value = CATEGORY_MAP[data.category] ? data.category : 'その他';
-
-            const imgContainer = document.getElementById('modalImageContainer');
-            const imgPreview = document.getElementById('modalImagePreview');
-            if (imageUrl) {
-                imgPreview.src = imageUrl;
-                imgContainer.classList.remove('hidden');
-            } else {
-                imgPreview.src = '';
-                imgContainer.classList.add('hidden');
-            }
-
-            const itemsList = document.getElementById('editItemsList');
-            itemsList.innerHTML = '';
-            const items = Array.isArray(data.items) ? data.items : [];
-            items.forEach(item => addItemRow(item.name, item.price));
-        }
-
-        function addItemRow(name = '', price = '') {
-            const list = document.getElementById('editItemsList');
-            const row = document.createElement('div');
-            row.className = 'flex items-center gap-2 item-row';
-            row.innerHTML = `
-                <input type="text" value="${escapeHtml(name)}" placeholder="品名" class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-teal-500 item-name">
-                <input type="number" value="${price}" placeholder="金額" class="w-24 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-right focus:outline-none focus:border-teal-500 item-price">
-                <button type="button" onclick="this.parentElement.remove()" class="p-1.5 text-slate-400 hover:text-rose-500">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            `;
-            list.appendChild(row);
-        }
-
-        function saveReceipt() {
-            const store = document.getElementById('editStore').value.trim() || '名称未設定';
-            const date = document.getElementById('editDate').value || formatDate(new Date());
-            const amount = Number(document.getElementById('editAmount').value) || 0;
-            const category = document.getElementById('editCategory').value;
-
-            const items = [];
-            document.querySelectorAll('.item-row').forEach(row => {
-                const name = row.querySelector('.item-name').value.trim();
-                const price = Number(row.querySelector('.item-price').value) || 0;
-                if (name || price > 0) {
-                    items.push({ name: name || '品目', price });
-                }
-            });
-
-            if (editingReceiptId) {
-                const idx = receipts.findIndex(r => r.id === editingReceiptId);
-                if (idx !== -1) {
-                    receipts[idx] = {
-                        ...receipts[idx],
-                        store, date, amount, category, items,
-                        isSample: false
-                    };
-                }
-                showToast('レシートを更新しました');
-            } else {
-                const newReceipt = {
-                    id: 'r-' + Date.now(),
-                    isSample: false,
-                    store, date, amount, category, items,
-                    image: pendingImageBase64
-                };
-                receipts.push(newReceipt);
-                // 追加した日付の月に表示を合わせる
-                // 追加した日付の月・年に表示を合わせる
-                selectedDate = date;
-                selectedMonth = date.slice(0, 7);
-                selectedYear = date.slice(0, 4);
-                showToast('レシートを登録しました');
-            }
-
-            saveToStorage();
-            closeReceiptModal();
-            renderApp();
-        }
-
-        function deleteCurrentReceipt() {
-            if (!editingReceiptId) return;
-            openConfirmDialog('レシートを削除', 'このレシートの記録を削除してもよろしいですか？', () => {
-                receipts = receipts.filter(r => r.id !== editingReceiptId);
-                saveToStorage();
-                closeReceiptModal();
-                renderApp();
-                showToast('削除しました');
-            });
-        }
-
-        function closeReceiptModal() {
-            document.getElementById('receiptModal').classList.add('hidden');
-            pendingImageBase64 = null;
-        }
-
-        // ==========================================
-        // 設定・ダイアログ・トースト
-        // ==========================================
-        function openSettingsModal() {
-            document.getElementById('settingsModal').classList.remove('hidden');
-        }
-
-        function closeSettingsModal() {
-            document.getElementById('settingsModal').classList.add('hidden');
-        }
-
-        function clearAllDataPrompt() {
-            closeSettingsModal();
-            openConfirmDialog('すべての記録を削除', '登録されたすべてのレシートデータを削除します。元に戻せません。', () => {
-                receipts = [];
-                saveToStorage();
-                renderApp();
-                showToast('すべてのデータを削除しました');
-            });
-        }
-
-        let confirmCallback = null;
-        function openConfirmDialog(title, message, onOk) {
-            document.getElementById('confirmTitle').textContent = title;
-            document.getElementById('confirmMessage').textContent = message;
-            confirmCallback = onOk;
-            document.getElementById('confirmOkBtn').onclick = () => {
-                if (confirmCallback) confirmCallback();
-                closeConfirmDialog();
-            };
-            document.getElementById('confirmDialog').classList.remove('hidden');
-        }
-
-        function closeConfirmDialog() {
-            document.getElementById('confirmDialog').classList.add('hidden');
-            confirmCallback = null;
-        }
-
-        let toastTimer = null;
-        function showToast(msg) {
-            const el = document.getElementById('toast');
-            el.textContent = msg;
-            el.classList.remove('hidden');
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                el.classList.add('hidden');
-            }, 2600);
-        }
-    </script>
+      } catch (err) {
+        showStatus(`読み取りに失敗しました：${escapeHtml(err.message)}。<br>通信状態を確認するか、1枚ずつ撮り直してください。`, "error");
+      } finally {
+        isBusy = false;
+        document.getElementById("loadingOverlay").classList.add("hidden");
+      }
+    }
+
+    function openReviewModal() {
+      const container = document.getElementById("reviewList");
+      if (pendingReviews.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-400 text-center py-6">確認待ちのレシートはありません</div>`;
+      } else {
+        container.innerHTML = pendingReviews.map((r, idx) => `
+          <div class="rounded-xl border p-3 space-y-2 ${r.needs_review ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200 bg-slate-50'}">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-bold ${r.needs_review ? 'text-amber-800' : 'text-slate-700'}">
+                #${idx + 1} ${r.needs_review ? '要確認（確信度 ' + Math.round(r.confidence * 100) + '%）' : '自動抽出 OK'}
+                ${r.region_hint ? `・${escapeHtml(r.region_hint)}` : ''}
+              </span>
+              <button onclick="removePending(${idx})" class="text-rose-500 font-semibold">除外</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <input type="date" value="${r.date || ''}" onchange="updatePending(${idx}, 'date', this.value)" class="border border-slate-300 bg-white rounded-lg px-2 py-1.5" />
+              <select onchange="updatePending(${idx}, 'category', this.value)" class="border border-slate-300 bg-white rounded-lg px-2 py-1.5">
+                ${CATEGORIES.map(c => `<option value="${c}" ${c === r.category ? 'selected' : ''}>${c}</option>`).join("")}
+              </select>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <input type="text" value="${escapeHtml(r.merchant)}" onchange="updatePending(${idx}, 'merchant', this.value)" placeholder="店舗名" class="col-span-2 border border-slate-300 bg-white rounded-lg px-2 py-1.5" />
+              <input type="number" value="${r.total_amount}" onchange="updatePending(${idx}, 'total_amount', Number(this.value))" placeholder="金額" class="border border-slate-300 bg-white rounded-lg px-2 py-1.5" />
+            </div>
+          </div>
+        `).join("");
+      }
+      document.getElementById("reviewModal").classList.remove("hidden");
+    }
+
+    function updatePending(idx, field, val) {
+      if (!pendingReviews[idx]) return;
+      pendingReviews[idx][field] = val;
+      savePending();
+    }
+
+    function removePending(idx) {
+      pendingReviews.splice(idx, 1);
+      savePending();
+      openReviewModal();
+    }
+
+    function clearPendingReviews() {
+      pendingReviews = [];
+      savePending();
+      closeModal("reviewModal");
+    }
+
+    function commitAllReviews() {
+      if (pendingReviews.length === 0) return closeModal("reviewModal");
+      const committed = pendingReviews.map(r => ({
+        id: r.id,
+        date: r.date || selectedDate,
+        merchant: r.merchant || "店舗名なし",
+        total_amount: Number(r.total_amount) || 0,
+        category: r.category || "その他",
+        items: r.items || []
+      }));
+      records = [...committed, ...records];
+      saveRecords();
+      if (committed[0]?.date) {
+        const [y, m] = committed[0].date.split("-").map(Number);
+        viewYear = y;
+        viewMonth = m - 1;
+        selectedDate = committed[0].date;
+      }
+      pendingReviews = [];
+      savePending();
+      closeModal("reviewModal");
+      renderAll();
+      showStatus(`${committed.length}件をカレンダーに登録しました。`, "info");
+    }
+
+    function openAddManualModal() {
+      document.getElementById("editModalTitle").textContent = "支出を手入力";
+      document.getElementById("editId").value = "";
+      document.getElementById("editDate").value = selectedDate;
+      document.getElementById("editCategory").value = "食費";
+      document.getElementById("editMerchant").value = "";
+      document.getElementById("editAmount").value = "";
+      document.getElementById("editItems").value = "";
+      document.getElementById("deleteReceiptBtn").classList.add("hidden");
+      document.getElementById("editModal").classList.remove("hidden");
+    }
+
+    function openEditModal(id) {
+      const r = records.find(x => x.id === id);
+      if (!r) return;
+      document.getElementById("editModalTitle").textContent = "レシート詳細・編集";
+      document.getElementById("editId").value = r.id;
+      document.getElementById("editDate").value = r.date;
+      document.getElementById("editCategory").value = r.category;
+      document.getElementById("editMerchant").value = r.merchant;
+      document.getElementById("editAmount").value = r.total_amount;
+      document.getElementById("editItems").value = (r.items || []).map(it => `${it.name} ${it.amount || ''}`.trim()).join("\n");
+      document.getElementById("deleteReceiptBtn").classList.remove("hidden");
+      document.getElementById("editModal").classList.remove("hidden");
+    }
+
+    function saveEditingReceipt() {
+      const id = document.getElementById("editId").value;
+      const date = document.getElementById("editDate").value || selectedDate;
+      const category = document.getElementById("editCategory").value;
+      const merchant = document.getElementById("editMerchant").value.trim() || "店舗名なし";
+      const total_amount = Number(document.getElementById("editAmount").value) || 0;
+      const rawItems = document.getElementById("editItems").value.split("\n").map(s => s.trim()).filter(Boolean);
+      const items = rawItems.map(line => ({ name: line, amount: 0 }));
+
+      if (id) {
+        const idx = records.findIndex(x => x.id === id);
+        if (idx >= 0) records[idx] = { ...records[idx], date, category, merchant, total_amount, items };
+      } else {
+        records.unshift({ id: "manual_" + Date.now(), date, category, merchant, total_amount, items });
+      }
+      saveRecords();
+      selectedDate = date;
+      closeModal("editModal");
+      renderAll();
+    }
+
+    function deleteEditingReceipt() {
+      const id = document.getElementById("editId").value;
+      records = records.filter(x => x.id !== id);
+      saveRecords();
+      closeModal("editModal");
+      renderAll();
+    }
+
+    function openSettingsModal() {
+      document.getElementById("workerUrlInput").value = getWorkerUrl();
+      document.getElementById("settingsModal").classList.remove("hidden");
+    }
+
+    function saveSettings() {
+      const val = document.getElementById("workerUrlInput").value.trim();
+      if (val) localStorage.setItem(WORKER_KEY, val);
+      closeModal("settingsModal");
+      showStatus("Worker URLを保存しました。", "info");
+    }
+
+    function exportDataJson() {
+      const blob = new Blob([JSON.stringify(records, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `snap-kakeibo-backup-${toDateStr(new Date())}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function clearAllData() {
+      if (!confirm("すべての記録データを消去しますか？")) return;
+      records = [];
+      pendingReviews = [];
+      localStorage.removeItem(SAMPLE_FLAG_KEY);
+      saveRecords();
+      savePending();
+      updateSampleBanner();
+      closeModal("settingsModal");
+      renderAll();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, s => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[s]));
+    }
+
+    init();
+  </script>
 </body>
 </html>
